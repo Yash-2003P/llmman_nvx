@@ -2293,7 +2293,7 @@ pub struct ProviderSummary {
     pub id: String,
     pub name: String,
     /// Absent for a configured provider that names no variable.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_env: Option<String>,
     /// Whether the key is set *where the daemon runs*. What this process
     /// itself holds is [`ProviderSummary::key_here`].
@@ -2310,7 +2310,7 @@ pub struct ProviderSummary {
     /// What the daemon would spend, from `credential` in
     /// `GET /llmman/providers`; absent when it holds none, and from an
     /// older daemon.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credential: Option<CredentialStatus>,
     pub models: usize,
 }
@@ -2325,7 +2325,7 @@ pub struct CredentialStatus {
     pub kind: String,
     /// `ready`, `refresh` or `expired`.
     pub state: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at_ms: Option<u64>,
 }
 

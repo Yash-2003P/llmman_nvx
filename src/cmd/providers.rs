@@ -199,11 +199,18 @@ struct ProviderJson<'a> {
 }
 
 fn providers_json(providers: &[ProviderSummary]) -> anyhow::Result<String> {
+    providers_json_with(providers, ProviderSummary::key_here)
+}
+
+fn providers_json_with(
+    providers: &[ProviderSummary],
+    key_here: impl Fn(&ProviderSummary) -> bool,
+) -> anyhow::Result<String> {
     let rows: Vec<_> = providers
         .iter()
         .map(|summary| ProviderJson {
             summary,
-            key_here: summary.key_here(),
+            key_here: key_here(summary),
         })
         .collect();
     Ok(format!("{}\n", serde_json::to_string_pretty(&rows)?))
@@ -266,8 +273,8 @@ mod tests {
             expires_at_ms: Some(1234),
         });
 
-        let out = providers_json(&[p]).unwrap();
-        let parsed: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let out_false = providers_json_with(&[p], |_| false).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&out_false).unwrap();
         assert_eq!(
             parsed,
             serde_json::json!([{
@@ -287,6 +294,11 @@ mod tests {
             }])
         );
 
+        let local = summary("llmman-test-provider", "Test");
+        let out_true = providers_json_with(&[local], |_| true).unwrap();
+        let parsed_true: serde_json::Value = serde_json::from_str(&out_true).unwrap();
+        assert_eq!(parsed_true[0]["keyHere"], true);
+
         // Deserializing snake_case from the daemon still works unchanged.
         let wire = r#"{"id":"openai","name":"OpenAI","key_env":"OPENAI_API_KEY",
             "key_set":true,"key_usable":true,"key_optional":false,
@@ -294,6 +306,25 @@ mod tests {
         let round: ProviderSummary = serde_json::from_str(wire).unwrap();
         assert_eq!(round.key_env.as_deref(), Some("OPENAI_API_KEY"));
         assert_eq!(round.credential.unwrap().expires_at_ms, Some(99));
+    }
+
+    #[test]
+    fn providers_json_omits_absent_optional_fields() {
+        let mut p = summary("inferencebox", "Inference box");
+        p.key_env = None;
+        p.key_optional = true;
+        let mut with_cred = summary("openai", "OpenAI");
+        with_cred.credential = Some(daemon::CredentialStatus {
+            kind: "env".to_string(),
+            state: "ready".to_string(),
+            expires_at_ms: None,
+        });
+
+        let out = providers_json_with(&[p, with_cred], |_| false).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert!(parsed[0].get("keyEnv").is_none());
+        assert!(parsed[0].get("credential").is_none());
+        assert!(parsed[1]["credential"].get("expiresAtMs").is_none());
     }
 
     #[test]
