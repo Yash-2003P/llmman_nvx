@@ -157,16 +157,10 @@ fn info_failure(cli: &str, stderr: &str) -> String {
     message
 }
 
-/// Whether `line` starts with the word `error`, so Docker's trailing
-/// "errors pretty printing info" is not taken as the failure line.
+/// Whether `line` starts with `error`, excluding Docker's generic footer.
 fn starts_with_error(line: &str) -> bool {
-    line.to_ascii_lowercase()
-        .strip_prefix("error")
-        .is_some_and(|rest| {
-            rest.chars()
-                .next()
-                .is_none_or(|c| !c.is_ascii_alphanumeric())
-        })
+    let lower = line.to_ascii_lowercase();
+    lower.starts_with("error") && !lower.starts_with("errors pretty printing info")
 }
 
 /// How long [`ContainerManager::probe`] waits on `docker info`/`podman
@@ -4758,5 +4752,22 @@ mod tests {
             assert!(!gone);
             assert!(started.elapsed() < Duration::from_secs(5));
         }
+    }
+
+    #[test]
+    fn info_failure_prefers_errors_prefix_but_skips_docker_footer() {
+        let msg = info_failure(
+            "docker",
+            "WARNING: noisy header\nErrors: daemon unavailable\n",
+        );
+        assert!(msg.contains("Errors: daemon unavailable"), "{msg}");
+        assert!(!msg.contains("WARNING: noisy header"), "{msg}");
+
+        let footer = info_failure(
+            "docker",
+            "WARNING: real warning\nErrors pretty printing info\n",
+        );
+        assert!(footer.contains("WARNING: real warning"), "{footer}");
+        assert!(!footer.contains("Errors pretty printing info"), "{footer}");
     }
 }
