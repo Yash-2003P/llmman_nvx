@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
 
 use ksni::blocking::TrayMethods;
-use ksni::menu::{MenuItem, StandardItem};
+use ksni::menu::{CheckmarkItem, MenuItem, StandardItem};
 
 use crate::daemon::{Daemon, IDLE, show_log};
 use crate::icon;
@@ -65,6 +65,15 @@ impl ksni::Tray for Tray {
             StandardItem {
                 label: "Show log".into(),
                 activate: Box::new(|_| show_log()),
+                ..Default::default()
+            }
+            .into(),
+            CheckmarkItem {
+                label: "Start at login".into(),
+                checked: crate::autostart::enabled(),
+                activate: Box::new(|_| {
+                    let _ = crate::autostart::set(!crate::autostart::enabled());
+                }),
                 ..Default::default()
             }
             .into(),
@@ -131,7 +140,7 @@ mod tests {
     }
 
     #[test]
-    fn menu_offers_open_log_and_quit() {
+    fn menu_offers_open_log_start_at_login_and_quit() {
         let tray = Tray {
             daemon: Daemon::new(|_| {}),
             events: channel().0,
@@ -141,9 +150,13 @@ mod tests {
             .into_iter()
             .map(|item| match item {
                 MenuItem::Standard(item) => item.label,
-                _ => panic!("not a standard item"),
+                MenuItem::Checkmark(item) => item.label,
+                _ => panic!("not a menu item"),
             })
             .collect();
-        assert_eq!(labels, ["Open llmman", "Show log", "Quit"]);
+        assert_eq!(
+            labels,
+            ["Open llmman", "Show log", "Start at login", "Quit"]
+        );
     }
 }
